@@ -25,8 +25,9 @@ reader, member, or administrator can do, or what stopped going wrong.
   opacity, and blur from general settings.
 
 - On phones, the bottom navigation shows the content scrolling behind its glass
-  surface and highlights the active icon in the header tint. Content fades
-  toward the bottom edge behind the navigation.
+  surface. The active icon is lit by a soft header-tint glow, and Write is a
+  smaller glass circle above the bar. Content fades toward the bottom edge
+  behind the navigation.
 
 - Administrators can adjust the header lightness from black to white.
 
