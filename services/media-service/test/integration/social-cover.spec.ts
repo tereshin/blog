@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { GenericContainer, Wait } from 'testcontainers'
-import type { StartedTestContainer } from 'testcontainers'
-import { S3Client, CreateBucketCommand, GetObjectCommand } from '@aws-sdk/client-s3'
 import sharp from 'sharp'
 import { OutboxRelay, connectBroker } from '@blog/broker'
 import type { BrokerClient, RunningConsumer } from '@blog/broker'
@@ -18,7 +18,7 @@ import type { DbHandle } from '../../src/infra/db/client.ts'
 import { migrate } from '../../src/infra/db/migrate.ts'
 import { SocialCoverConsumer, SocialCoverPool, SocialCoverRepository, SocialCoverService, SocialCoverWorker } from '../../src/modules/social-cover/index.ts'
 import type { CoverRenderer } from '../../src/modules/social-cover/index.ts'
-import { MediaStorage } from '../../src/modules/media/index.ts'
+import { LocalStorage, MediaRepository, MediaService } from '../../src/modules/media/index.ts'
 import type { ObjectStore } from '../../src/modules/media/index.ts'
 import { migrate as migrateContent } from '../../../content-service/src/infra/db/migrate.ts'
 import { articles, topics, profiles } from '../../../content-service/src/infra/db/schema.ts'
@@ -34,17 +34,15 @@ async function eventually(check: () => Promise<boolean>, timeout = 20_000) {
   while (Date.now() < end) { if (await check()) return; await new Promise((resolve) => setTimeout(resolve, 50)) }
   throw new Error('Timed out waiting for social cover event')
 }
-describe('превью: PostgreSQL → NATS → worker → MinIO → NATS → content', () => {
-  let media_pg: TestPostgres, content_pg: TestPostgres, nats: TestNats, minio: StartedTestContainer
+describe('превью: PostgreSQL → NATS → worker → диск → NATS → content', () => {
+  let media_pg: TestPostgres, content_pg: TestPostgres, nats: TestNats
   let database: DbHandle, content: DbHandle, broker: BrokerClient, renderer: CoverRenderer
   let input_consumer: RunningConsumer, output_consumer: RunningConsumer
-  let endpoint: string, public_url: string, client: S3Client
+  let directory: string
+  const public_url = 'http://localhost:3000/media'
   beforeAll(async () => {
     ;[media_pg, content_pg, nats] = await Promise.all([startPostgres(), startPostgres(), startNats()])
-    minio = await new GenericContainer('pgsty/silo:RELEASE.2026-09-16T00-00-00Z').withEnvironment({ MINIO_ROOT_USER: 'testaccess', MINIO_ROOT_PASSWORD: 'testsecret' }).withCommand(['server', '/data']).withExposedPorts(9000).withWaitStrategy(Wait.forHttp('/minio/health/live', 9000)).start()
-    endpoint = `http://${minio.getHost()}:${minio.getMappedPort(9000)}`; public_url = `${endpoint}/media`
-    client = new S3Client({ endpoint, region: 'us-east-1', forcePathStyle: true, credentials: { accessKeyId: 'testaccess', secretAccessKey: 'testsecret' } })
-    await client.send(new CreateBucketCommand({ Bucket: 'media' }))
+    directory = await mkdtemp(join(tmpdir(), 'social-covers-'))
     database = openDatabase(media_pg.url); content = openDatabase(content_pg.url)
     await Promise.all([migrate(database.pool), migrateContent(content.pool)])
     broker = await connectBroker({ url: nats.url, name: 'social-cover-test' })
@@ -57,8 +55,9 @@ describe('превью: PostgreSQL → NATS → worker → MinIO → NATS → co
   }, 120_000)
   afterAll(async () => {
     await input_consumer?.stop(); await output_consumer?.stop(); await renderer?.close(); await broker?.close()
-    await database?.close(); await content?.close(); client?.destroy(); metrics.stop()
-    await Promise.all([media_pg?.stop(), content_pg?.stop(), nats?.stop(), minio?.stop()])
+    await database?.close(); await content?.close(); metrics.stop()
+    await Promise.all([media_pg?.stop(), content_pg?.stop(), nats?.stop()])
+    if (directory) await rm(directory, { recursive: true, force: true })
   }, 120_000)
   it('публикует сразу, доставляет дубли без повторной задачи и возвращает три JPEG', async () => {
     await content.db.transaction(async (tx) => content_covers.requestArticleCover(tx, ARTICLE, randomUUID()))
@@ -69,7 +68,7 @@ describe('превью: PostgreSQL → NATS → worker → MinIO → NATS → co
     const event = SocialCoverRequestedV1.parse((await content.pool.query('select payload from outbox')).rows[0]?.payload)
     await broker.js.publish(event.name, JSON.stringify(event))
     await broker.nc.flush()
-    const store = new MediaStorage({ endpoint, region: 'us-east-1', bucket: 'media', access_key: 'testaccess', secret_key: 'testsecret' })
+    const store = new LocalStorage(directory)
     const repository = new SocialCoverRepository(database.db)
     const workerWith = (cover_store: ObjectStore) => new SocialCoverWorker(repository, new SocialCoverService(renderer, cover_store, public_url, logger), { logger, metrics })
     expect(await workerWith(store).runOnce()).toBe(true)
@@ -82,9 +81,11 @@ describe('превью: PostgreSQL → NATS → worker → MinIO → NATS → co
     expect(images?.twitter).toMatchObject({ width: 1200, height: 630 })
     expect(images?.vk).toMatchObject({ width: 1074, height: 480 })
     for (const image of Object.values(images ?? {})) {
-      const object = await client.send(new GetObjectCommand({ Bucket: 'media', Key: image.url.slice(public_url.length + 1) }))
-      expect(object.ContentType).toBe('image/jpeg'); expect(object.CacheControl).toContain('immutable')
-      expect(await sharp(await object.Body?.transformToByteArray()).metadata()).toMatchObject({ width: image.width, height: image.height })
+      const file = await new MediaService(new MediaRepository(database.db), store, public_url).file(image.url.slice(public_url.length + 1))
+      expect(file.mime).toBe('image/jpeg'); expect(file.disposition).toBe('inline')
+      const chunks: Buffer[] = []
+      for await (const chunk of file.body) chunks.push(Buffer.from(chunk))
+      expect(await sharp(Buffer.concat(chunks)).metadata()).toMatchObject({ width: image.width, height: image.height })
     }
     expect(Number((await database.pool.query('select count(*) as n from social_cover_jobs')).rows[0]?.n)).toBe(1)
     expect(Number((await database.pool.query("select count(*) as n from processed_events where consumer='media-social-covers'")).rows[0]?.n)).toBe(1)

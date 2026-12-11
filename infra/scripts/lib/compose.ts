@@ -54,18 +54,17 @@ function isServiceWithDb(name: string): name is (typeof SERVICES_WITH_DB)[number
 }
 
 /**
- * Выбранные сервисы плюс всё, без чего они не запустятся при `--no-deps`: их базы, NATS, MinIO,
- * одноразовые `<service>-migrate`, а для `media` ещё и `minio-init`.
+ * Выбранные сервисы плюс всё, без чего они не запустятся при `--no-deps`: их базы, NATS
+ * и одноразовые `<service>-migrate`.
  */
 export function expandServices(selected: readonly string[]): string[] {
-  const result = new Set<string>(['nats', 'minio'])
+  const result = new Set<string>(['nats'])
   for (const name of selected) {
     result.add(name)
     if (isServiceWithDb(name)) {
       result.add(`${name}-db`)
       result.add(`${name}-migrate`)
     }
-    if (name === 'media') result.add('minio-init')
   }
   return [...result]
 }

@@ -28,5 +28,7 @@ WORKDIR /app
 COPY --from=build --chown=node:node /out/node_modules ./node_modules
 COPY --from=build --chown=node:node /out/package.json ./package.json
 COPY --from=build --chown=node:node /repo/services/${SERVICE}/dist ./dist
+# Хранилище файлов media-service на диске (том Docker): новый том наследует владельца каталога из образа.
+RUN mkdir -p /data/media && chown node:node /data/media
 USER node
 CMD ["node", "dist/main.js"]

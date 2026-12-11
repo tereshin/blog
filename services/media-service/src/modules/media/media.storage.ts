@@ -18,7 +18,7 @@ function isMissing(error: unknown): boolean {
   return error instanceof Error && ['NoSuchKey', 'NotFound'].includes(error.name)
 }
 
-/** Объектное хранилище S3/MinIO: один клиент на процесс. */
+/** S3-совместимое хранилище из настроек администратора (Cloudflare R2 и др.): один клиент на конфигурацию. */
 export class MediaStorage implements ObjectStore {
   private readonly client: S3Client
   private readonly bucket: string

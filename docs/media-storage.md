@@ -1,4 +1,8 @@
-# Images and Cloudflare R2
+# Images and file storage
+
+Uploaded files (images, attachments, favicons and social preview covers) are stored
+either on the server disk or in Cloudflare R2 / another S3-compatible service.
+The server disk is the default; R2 is turned on in administration.
 
 Open **Administration → Settings → Images and storage** as a superadministrator
 (`/admin/settings/media`). Changes apply to new uploads without restarting the
@@ -12,6 +16,19 @@ PNG in its original format uses lossless compression. GIF, animated WebP,
 favicons and file attachments are kept unchanged. The existing upload limits
 apply to the original file, before compression. Still images above 40 megapixels
 are rejected when compression is enabled.
+
+## Server disk storage
+
+With custom storage turned off, the media service writes files to `MEDIA_STORAGE_DIR`
+(`/data/media`, the `media-files` Docker volume) and the gateway serves them at
+`/media/*`. Set `S3_PUBLIC_URL` to that address: `<site origin>/media` in production
+(for example `https://example.com/media`) and `http://localhost:3000/media` locally.
+In production the web nginx and any edge proxy in front of it must pass `/media/` to
+the gateway.
+
+Files are served with long-term caching (`immutable`), `nosniff` and a sandboxing
+Content Security Policy. Attachments are downloaded rather than opened on the site
+origin. Back up the `media-files` volume together with the databases.
 
 ## Connect R2
 
@@ -43,7 +60,7 @@ domains; existing browser tabs need a reload to use a newly added domain.
 
 The same form supports other S3-compatible providers. Set their endpoint,
 region, bucket and public base URL, and choose the addressing style they require.
-Turning off custom storage restores the server-configured storage for new files.
+Turning off custom storage stores new files on the server disk again.
 
 ## Credential storage
 
@@ -53,15 +70,42 @@ responses or written to browser storage. The server encrypts storage snapshots
 with AES-256-GCM; files retain their storage snapshot so favicon reads and social
 cover assets still work after switching buckets.
 
-Set `MEDIA_SETTINGS_ENCRYPTION_KEY` to a stable random secret of at least 32
-characters in the media service environment **before saving custom storage**.
-Docker Compose passes this variable through. Back it up separately from the
-database. If omitted, the service derives its encryption key from the existing
-server `S3_SECRET_KEY` (the Compose MinIO root password). Changing the effective
-encryption key makes previously saved storage credentials unreadable, including
-snapshots needed by older files. Keep that key stable across deployments and
-credential rotations. Do not add or change it after saving settings without
-re-encrypting the saved snapshots.
+`MEDIA_SETTINGS_ENCRYPTION_KEY` is required. Use a stable random secret
+(`openssl rand -hex 32`) and back it up separately from the database. Changing it
+makes previously saved storage credentials unreadable, including snapshots needed
+by older files. Keep it stable across deployments and credential rotations.
+
+## Moving from MinIO
+
+Earlier versions stored server files in a MinIO container. MinIO keeps objects in
+its own on-disk format, so copy them through the S3 API before removing it:
+
+1. Set `MEDIA_SETTINGS_ENCRYPTION_KEY` to the former `MINIO_ROOT_PASSWORD`. The
+   service previously derived its key from that password when the variable was
+   empty; any other value makes saved R2 credentials unreadable. If the variable
+   was already set, keep its value.
+2. Keep `S3_PUBLIC_URL` unchanged if it already pointed to `<site origin>/media`:
+   stored file addresses then keep working. If it pointed to MinIO directly (for
+   example `http://localhost:9000/media`), the stored addresses keep the old value;
+   locally, recreate test data with `pnpm infra:down local -- --volumes` and
+   `pnpm local`.
+3. Deploy the new version with the `media-files` volume mounted at `/data/media`,
+   while the old MinIO container is still running on the same Compose network.
+4. Copy the files (repeat runs skip files already copied):
+
+   ```bash
+   docker compose run --rm --no-deps \
+     -e IMPORT_S3_ENDPOINT=http://minio:9000 -e IMPORT_S3_BUCKET=media \
+     -e IMPORT_S3_ACCESS_KEY=<MINIO_ROOT_USER> -e IMPORT_S3_SECRET_KEY=<MINIO_ROOT_PASSWORD> \
+     media node dist/import-s3.js
+   ```
+
+   Locally, run `tsx src/import-s3.ts` in the media container instead of
+   `node dist/import-s3.js`.
+5. Open a few images and attachments, then stop and remove the MinIO container
+   and its volume.
+
+Files already stored in R2 are not affected.
 
 References: [R2 S3 API](https://developers.cloudflare.com/r2/api/s3/api/),
 [R2 API credentials](https://developers.cloudflare.com/r2/api/tokens/),

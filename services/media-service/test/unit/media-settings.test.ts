@@ -52,19 +52,17 @@ function fixture() {
   }
   const check = vi.fn(async () => {})
   const close = vi.fn()
+  const disk_check = vi.fn(async () => {})
   const cipher = new SettingsCipher('test-encryption-key')
   const factory = vi.fn(() => ({ put: async () => {}, check, close }))
   const create = () =>
     new MediaSettingsService(
       repository,
-      {
-        config: { ...CONFIG, public_url: 'https://old.example.com' },
-        store: { put: async () => {} },
-      },
+      { public_url: 'https://old.example.com', store: { put: async () => {}, check: disk_check } },
       cipher,
       factory,
     )
-  return { service: create(), create, configs, factory, check, close, cipher }
+  return { service: create(), create, configs, factory, check, close, disk_check, cipher }
 }
 
 describe('media settings', () => {
@@ -101,7 +99,7 @@ describe('media settings', () => {
     expect((await f.service.forStorage(first.storage_id)).public_url).toBe(CONFIG.public_url)
     expect((await f.service.current()).public_url).toBe('https://new.example.com')
     await f.service.update(ADMIN, { compression, storage: null })
-    expect((await f.service.get(ADMIN)).use_custom_storage).toBe(false)
+    expect(await f.service.get(ADMIN)).toMatchObject({ use_custom_storage: false, storage: null })
     expect((await f.service.current()).public_url).toBe('https://old.example.com')
     expect(await f.service.publicOrigins()).toEqual(
       expect.arrayContaining([
@@ -123,6 +121,18 @@ describe('media settings', () => {
       http_status: 422,
     })
     expect(f.close).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports server disk storage without S3 settings and tests it without a client', async () => {
+    const f = fixture()
+    expect(await f.service.get(ADMIN)).toMatchObject({ use_custom_storage: false, storage: null })
+    expect(await f.service.test(ADMIN, { compression, storage: null })).toEqual({ ok: true })
+    expect(f.disk_check).toHaveBeenCalledOnce()
+    expect(f.factory).not.toHaveBeenCalled()
+    f.disk_check.mockRejectedValueOnce(new Error('EACCES: /data/media'))
+    await expect(f.service.test(ADMIN, { compression, storage: null })).rejects.toMatchObject({
+      code: 'storage_connection_failed',
+    })
   })
 
   it('requires both credentials on first setup and rejects unsafe URLs and out-of-range quality', async () => {

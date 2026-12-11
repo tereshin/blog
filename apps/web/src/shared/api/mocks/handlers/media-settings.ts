@@ -8,17 +8,10 @@ import {
 import type { MediaSettings } from '@blog/contracts'
 import { readMockViewer } from './session.ts'
 
-const SERVER_STORAGE = {
-  endpoint: 'http://localhost:9000',
-  bucket: 'media',
-  region: 'us-east-1',
-  public_url: 'http://localhost:9000/media',
-  force_path_style: true,
-  has_credentials: true,
-}
 let settings: MediaSettings = {
   compression: imageCompressionSchema.parse({}),
-  storage: SERVER_STORAGE,
+  // Server disk storage has no S3 settings.
+  storage: null,
   use_custom_storage: false,
 }
 
@@ -40,7 +33,7 @@ export const mediaSettingsHandlers = [
       compression: input.data.compression,
       storage: input.data.storage
         ? { ...s3SettingsSchema.strip().parse(input.data.storage), has_credentials: true }
-        : SERVER_STORAGE,
+        : null,
       use_custom_storage: Boolean(input.data.storage),
     })
     return HttpResponse.json(settings)

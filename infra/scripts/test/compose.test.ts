@@ -39,11 +39,12 @@ describe('findPlaceholder', () => {
 })
 
 describe('expandServices', () => {
-  it('добавляет базы, миграции, NATS и MinIO', () => {
+  it('добавляет базы, миграции и NATS', () => {
     const result = expandServices(['gateway', 'identity', 'media'])
     expect(result).toEqual(
-      expect.arrayContaining(['gateway', 'identity', 'identity-db', 'identity-migrate', 'media', 'media-db', 'media-migrate', 'minio-init', 'nats', 'minio']),
+      expect.arrayContaining(['gateway', 'identity', 'identity-db', 'identity-migrate', 'media', 'media-db', 'media-migrate', 'nats']),
     )
+    expect(result).not.toContain('minio')
     expect(result).not.toContain('gateway-db')
     expect(result).not.toContain('content-db')
   })
@@ -93,7 +94,7 @@ describe('состав окружений (docker compose config)', () => {
   const COMMON = [
     'gateway', 'identity', 'content', 'discussion', 'messaging', 'notification', 'media', 'web',
     'identity-db', 'content-db', 'discussion-db', 'messaging-db', 'notification-db', 'media-db',
-    'nats', 'minio', 'minio-init',
+    'nats',
     'identity-migrate', 'content-migrate', 'discussion-migrate', 'messaging-migrate', 'notification-migrate', 'media-migrate',
   ]
 
