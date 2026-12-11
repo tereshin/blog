@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import sharp from 'sharp'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -11,7 +14,7 @@ import type { TestPostgres } from '@blog/db-kit/testing'
 import { openDatabase } from '../../src/infra/db/client.ts'
 import type { DbHandle } from '../../src/infra/db/client.ts'
 import { migrate } from '../../src/infra/db/migrate.ts'
-import { MediaRepository, MediaService, MediaStorage } from '../../src/modules/media/index.ts'
+import { LocalStorage, MediaRepository, MediaService, MediaStorage } from '../../src/modules/media/index.ts'
 import {
   MediaSettingsRepository,
   MediaSettingsService,
@@ -28,19 +31,18 @@ const ADMIN: ServiceContext = {
 }
 const compression = { enabled: true, format: 'webp' as const, quality: 82, max_dimension: 256 }
 
-describe('media settings with PostgreSQL and S3-compatible storage', () => {
+// The S3 container stands in for Cloudflare R2: the server default storage is a local directory.
+describe('media settings with PostgreSQL, server disk and S3-compatible storage', () => {
   let postgres: TestPostgres, database: DbHandle, silo: StartedTestContainer, client: S3Client
-  let defaults: MediaStorage,
+  let directory: string
+  let defaults: LocalStorage,
     runtime: MediaSettingsService,
     media: MediaService,
     config: StorageConfig
   const createRuntime = () =>
     new MediaSettingsService(
       new MediaSettingsRepository(database.db),
-      {
-        config: { ...config, bucket: 'original', public_url: 'https://old.example.com' },
-        store: defaults,
-      },
+      { store: defaults, public_url: 'https://old.example.com' },
       new SettingsCipher('integration-test-encryption-key'),
       (options) => new MediaStorage(options),
       new MediaRepository(database.db),
@@ -78,9 +80,10 @@ describe('media settings with PostgreSQL and S3-compatible storage', () => {
       forcePathStyle: true,
       credentials: { accessKeyId: config.access_key, secretAccessKey: config.secret_key },
     })
-    await client.send(new CreateBucketCommand({ Bucket: 'original' }))
     await client.send(new CreateBucketCommand({ Bucket: 'custom' }))
-    defaults = new MediaStorage({ ...config, bucket: 'original' })
+    directory = await mkdtemp(join(tmpdir(), 'media-storage-'))
+    defaults = new LocalStorage(directory)
+    await defaults.init()
     runtime = createRuntime()
     media = new MediaService(
       new MediaRepository(database.db),
@@ -92,8 +95,8 @@ describe('media settings with PostgreSQL and S3-compatible storage', () => {
 
   afterAll(async () => {
     runtime?.close()
-    defaults?.close()
     client?.destroy()
+    if (directory) await rm(directory, { recursive: true, force: true })
     await database?.close()
     await postgres?.stop()
     await silo?.stop()

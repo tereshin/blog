@@ -14,7 +14,7 @@ export function useMediaSettingsForm(initial: MediaSettings) {
   const query_client = useQueryClient()
   const body = (): UpdateMediaSettings => ({
     compression: draft.compression,
-    storage: draft.use_custom_storage
+    storage: draft.use_custom_storage && draft.storage
       ? {
           endpoint: draft.storage.endpoint,
           region: draft.storage.region,
@@ -34,10 +34,12 @@ export function useMediaSettingsForm(initial: MediaSettings) {
       setAccessKey('')
       setSecretKey('')
       test.reset()
+      // A new file origin is allowed by the page's image policy only after a reload.
       if (
         !env.is_api_mock &&
-        data.use_custom_storage &&
-        new URL(data.storage.public_url).origin !== new URL(initial.storage.public_url).origin
+        data.storage &&
+        (!initial.storage ||
+          new URL(data.storage.public_url).origin !== new URL(initial.storage.public_url).origin)
       ) {
         window.location.reload()
       }

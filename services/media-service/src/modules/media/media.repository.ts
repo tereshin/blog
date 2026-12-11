@@ -12,6 +12,14 @@ const STORED_COLUMNS = {
   uploader_id: files.uploader_id,
 }
 
+const FOUND_COLUMNS = {
+  id: files.id,
+  mime: files.mime,
+  uploader_id: files.uploader_id,
+  kind: files.kind,
+  storage_id: files.storage_id,
+}
+
 export class MediaRepository implements MediaRepositoryPort {
   constructor(private readonly db: NodePgDatabase) {}
 
@@ -25,17 +33,12 @@ export class MediaRepository implements MediaRepositoryPort {
   }
 
   async findByUrl(url: string): Promise<FoundFile | null> {
-    const [row] = await this.db
-      .select({
-        id: files.id,
-        mime: files.mime,
-        uploader_id: files.uploader_id,
-        kind: files.kind,
-        storage_id: files.storage_id,
-      })
-      .from(files)
-      .where(eq(files.url, url))
-      .limit(1)
+    const [row] = await this.db.select(FOUND_COLUMNS).from(files).where(eq(files.url, url)).limit(1)
+    return row ?? null
+  }
+
+  async findById(id: string): Promise<FoundFile | null> {
+    const [row] = await this.db.select(FOUND_COLUMNS).from(files).where(eq(files.id, id)).limit(1)
     return row ?? null
   }
 

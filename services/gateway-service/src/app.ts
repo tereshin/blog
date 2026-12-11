@@ -21,6 +21,7 @@ import { MaintenanceService, maintenanceModule } from './modules/maintenance/ind
 import { ContentAccessClient } from './infra/http/content-access-client.ts'
 import { IdentitySessionClient } from './infra/http/identity-session-client.ts'
 import { EventsController, EventsService, eventsRoutes } from './modules/events/index.ts'
+import { MediaFilesController, mediaFilesRoutes } from './modules/media-files/index.ts'
 import {
   SiteAssetsController,
   SiteAssetsService,
@@ -210,6 +211,7 @@ export async function buildApp(deps: AppDeps, services: AppServices): Promise<Fa
   await app.register(siteAssetsRoutes, {
     controller: new SiteAssetsController(new SiteAssetsService(services.content, services.proxy)),
   })
+  await app.register(mediaFilesRoutes, { controller: new MediaFilesController(services.proxy) })
   await app.register(prerenderRoutes, {
     controller: new PrerenderController(new PrerenderService(services.content, services.web)),
   })
