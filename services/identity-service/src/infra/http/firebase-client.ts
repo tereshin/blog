@@ -128,9 +128,16 @@ export class FirebaseClient implements FirebaseGateway {
     return { firebase_uid }
   }
 
-  async findUidByEmail(email: string): Promise<string | null> {
+  async findAccountByEmail(email: string) {
     try {
-      return (await this.auth.getUserByEmail(email)).uid
+      const user = await this.auth.getUserByEmail(email)
+      return {
+        uid: user.uid,
+        is_verified_sso: !user.disabled && user.emailVerified && user.providerData.some(
+          (provider) => ['google.com', 'github.com'].includes(provider.providerId)
+            && provider.email?.trim().toLowerCase() === email,
+        ),
+      }
     } catch (error) {
       if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'auth/user-not-found') return null
       throw new Error('Firebase account lookup failed', { cause: error })

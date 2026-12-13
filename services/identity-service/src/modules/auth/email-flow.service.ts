@@ -130,11 +130,21 @@ export class EmailFlowService {
           if (user) throw new EmailFlowError('account_changed')
         } else if (!user || user.id !== flow.user_id) throw new EmailFlowError('account_changed')
 
+        const account = await this.firebase.findAccountByEmail(flow.email)
+        const owner = account ? await store.auth.findIdentityUserId(account.uid) : null
+        if (owner && owner !== user?.id) throw new EmailFlowError('account_changed')
         let firebase_uid: string
-        if (flow.purpose === 'registration') {
+        if (account) {
+          // A popup can create the Firebase identity before the browser exchanges its token.
+          if (flow.purpose === 'registration' && !account.is_verified_sso) throw new EmailFlowError('account_changed')
+          firebase_uid = account.uid
+          await this.firebase.setVerifiedPassword({ firebase_uid, email: flow.email, password })
+        } else {
           const created = await this.firebase.createVerifiedUser({ email: flow.email, password })
           firebase_uid = created_uid = created.firebase_uid
           created_email = flow.email
+        }
+        if (flow.purpose === 'registration') {
           await store.auth.createMember({
             email: flow.email, email_verified: true, firebase_uid, provider_id: 'password', role: 'member',
             can_publish: settings.new_members_can_publish, display_name: displayNameFromEmail(flow.email),
@@ -142,17 +152,6 @@ export class EmailFlowService {
           })
         } else {
           if (!user) throw new EmailFlowError('account_changed')
-          const existing_uid = await this.firebase.findUidByEmail(flow.email)
-          const owner = existing_uid ? await store.auth.findIdentityUserId(existing_uid) : null
-          if (owner && owner !== user.id) throw new EmailFlowError('account_changed')
-          if (existing_uid) {
-            firebase_uid = existing_uid
-            await this.firebase.setVerifiedPassword({ firebase_uid, email: flow.email, password })
-          } else {
-            const created = await this.firebase.createVerifiedUser({ email: flow.email, password })
-            firebase_uid = created_uid = created.firebase_uid
-            created_email = flow.email
-          }
           if (!owner) await store.auth.attachUid({ user_id: user.id, firebase_uid, provider_id: 'password', email_verified: true })
           else await store.auth.markEmailVerified(firebase_uid)
           await store.revokeSessions(user.id, correlation_id, now)
