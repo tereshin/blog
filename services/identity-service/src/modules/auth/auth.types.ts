@@ -70,7 +70,7 @@ export type VerifiedToken = {
 
 /** Порт Firebase Admin и Identity Toolkit. `createUser` на занятый адрес бросает `FirebaseEmailExistsError`. */
 export type FirebaseGateway = {
-  findUidByEmail: (email: string) => Promise<string | null>
+  findAccountByEmail: (email: string) => Promise<{ uid: string; is_verified_sso: boolean } | null>
   createVerifiedUser: (input: { email: string; password: string }) => Promise<{ firebase_uid: string }>
   setVerifiedPassword: (input: { firebase_uid: string; email: string; password: string }) => Promise<void>
   verifyIdToken: (id_token: string) => Promise<VerifiedToken>

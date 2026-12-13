@@ -164,6 +164,45 @@ describe('email codes: database, Firebase port, transactional mail and session b
     expect((await login('new-password-ok')).statusCode).toBe(204)
   })
 
+  it('finishes interrupted Google registration after email verification and accepts both sign-in methods', async () => {
+    const email = 'interrupted@example.test'
+    const uid = 'interrupted-google'
+    firebase.users.set(uid, { uid, email, email_verified: true, password: '' })
+    const flow = await start(email)
+    expect((await complete(flow)).statusCode).toBe(422)
+    expect(firebase.users.get(uid)?.password).toBe('')
+    expect((await confirm(flow)).statusCode).toBe(200)
+    expect((await complete(flow)).statusCode).toBe(204)
+    expect(firebase.users.get(uid)?.password).toBe(PASSWORD)
+    const response = await app.inject({ method: 'POST', url: '/v1/auth/sessions', payload: { method: 'id_token', id_token: uid } })
+    expect(response.statusCode).toBe(204)
+    expect(await database.db.select().from(users).where(eq(users.email, email))).toHaveLength(1)
+  })
+
+  it('rejects a Firebase identity already linked to a profile under a different address', async () => {
+    const uid = 'linked-google'
+    const email = 'changed-google@example.test'
+    const account = { uid, email: 'original-google@example.test', email_verified: true, password: '' }
+    firebase.users.set(uid, account)
+    const response = await app.inject({ method: 'POST', url: '/v1/auth/sessions', payload: { method: 'id_token', id_token: uid } })
+    expect(response.statusCode).toBe(204)
+    account.email = email
+    const flow = await start(email)
+    await confirm(flow)
+    expect((await complete(flow)).json().code).toBe('account_changed')
+    expect(account.password).toBe('')
+    expect(await database.db.select().from(users).where(eq(users.email, email))).toHaveLength(0)
+  })
+
+  it('does not replace credentials of an unverified Firebase account', async () => {
+    const email = 'unverified@example.test'
+    const { firebase_uid } = await firebase.createUser({ email, password: 'keep-password' })
+    const flow = await start(email)
+    await confirm(flow)
+    expect((await complete(flow)).json().code).toBe('account_changed')
+    expect(firebase.users.get(firebase_uid)?.password).toBe('keep-password')
+  })
+
   it('sets a password on an existing SSO identity without creating a duplicate profile', async () => {
     firebase.users.set('sso-uid', { uid: 'sso-uid', email: 'sso@example.test', email_verified: true, password: '' })
     expect((await app.inject({ method: 'POST', url: '/v1/auth/sessions', payload: { method: 'id_token', id_token: 'sso-uid' } })).statusCode).toBe(204)
@@ -173,7 +212,7 @@ describe('email codes: database, Firebase port, transactional mail and session b
     expect((await complete(flow)).statusCode).toBe(204)
     const after = await database.db.select().from(users).where(eq(users.email, 'sso@example.test'))
     expect(after.map((user) => user.id)).toEqual([before?.id])
-    expect(await firebase.findUidByEmail('sso@example.test')).toBe('sso-uid')
+    expect((await firebase.findAccountByEmail('sso@example.test'))?.uid).toBe('sso-uid')
   })
 
   it('keeps existing sign-in available when registration is closed and checks again at completion', async () => {

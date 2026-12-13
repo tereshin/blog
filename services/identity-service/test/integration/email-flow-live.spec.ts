@@ -26,6 +26,7 @@ describe.skipIf(!is_live)('live Firebase Emulator + SMTP/Mailpit', () => {
   let postgres: TestPostgres
   let database: DbHandle
   let app: FastifyInstance
+  let emulator_host: string
   let mail_url: string
   let metrics: ReturnType<typeof createServiceMetrics>
 
@@ -37,7 +38,7 @@ describe.skipIf(!is_live)('live Firebase Emulator + SMTP/Mailpit', () => {
     await exec('docker', ['run', '--rm', '-d', '--name', emulator, '-p', '127.0.0.1::9099',
       '-e', 'FIREBASE_PROJECT_ID=demo-blog', 'blog/firebase-auth:local'])
     await exec('docker', ['run', '--rm', '-d', '--name', mail, '-p', '127.0.0.1::8025', '-p', '127.0.0.1::1025', 'axllent/mailpit:v1.27.8'])
-    const emulator_host = `127.0.0.1:${await port(emulator, '9099/tcp')}`
+    emulator_host = `127.0.0.1:${await port(emulator, '9099/tcp')}`
     mail_url = `http://127.0.0.1:${await port(mail, '8025/tcp')}`
     await vi.waitFor(async () => {
       const response = await fetch(`http://${emulator_host}/`)
@@ -101,6 +102,29 @@ describe.skipIf(!is_live)('live Firebase Emulator + SMTP/Mailpit', () => {
     const email = 'registration-live@blog.test'
     await complete(email, 'continue', 'new-password-ok')
     expect((await post('sessions', { method: 'password', email, password: 'new-password-ok' })).statusCode).toBe(204)
+  }, 30_000)
+
+  async function googleToken(email: string) {
+    const id_token = JSON.stringify({ sub: email, email, email_verified: true })
+    const response = await fetch(`http://${emulator_host}/identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=demo-key`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        requestUri: 'http://localhost', returnSecureToken: true,
+        postBody: new URLSearchParams({ providerId: 'google.com', id_token }).toString(),
+      }),
+    })
+    expect(response.status).toBe(200)
+    const body = await response.json() as { idToken: string }
+    return body.idToken
+  }
+
+  it('continues an interrupted Google popup by email and signs in again with Google', async () => {
+    const email = 'interrupted-live@blog.test'
+    await googleToken(email)
+    await complete(email, 'continue', 'new-password-ok')
+    const response = await post('sessions', { method: 'id_token', id_token: await googleToken(email) })
+    expect(response.statusCode).toBe(204)
   }, 30_000)
 
   it('recovers an existing account and rejects the old Firebase password', async () => {

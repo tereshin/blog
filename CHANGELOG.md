@@ -33,6 +33,9 @@ reader, member, or administrator can do, or what stopped going wrong.
 
 ### Fixed
 
+- Readers can finish registration by email after an interrupted Google or
+  GitHub sign-in and keep using the same profile.
+
 - Mobile navigation highlights use a stable icon color while scrolling.
 
 - Changing the header tint now visibly updates the header background.

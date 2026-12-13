@@ -12,8 +12,9 @@ export function fakeFirebase(): FirebaseGateway & { users: Map<string, FakeUser>
     users,
     codes,
     sent_verification,
-    async findUidByEmail(email) {
-      return [...users.values()].find((user) => user.email === email)?.uid ?? null
+    async findAccountByEmail(email) {
+      const user = [...users.values()].find((row) => row.email === email)
+      return user ? { uid: user.uid, is_verified_sso: user.email_verified && !user.password } : null
     },
     async createVerifiedUser(input) {
       const created = await gateway.createUser(input)
