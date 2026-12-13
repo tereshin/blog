@@ -4,6 +4,11 @@ import { mediaUploadResponseSchema } from '@blog/contracts'
 import { FileLookupQuerySchema, UploadQuerySchema } from './media.schema.ts'
 import type { MediaService } from './media.service.ts'
 
+/** Загруженный файл не меняется: новый файл — новый ключ. */
+const IMMUTABLE = 'public, max-age=31536000, immutable'
+/** Файл открывают с домена сайта: скрипты в SVG и HTML не выполняются, тип не угадывается. */
+const FILE_CSP = "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox"
+
 function header(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value
 }
@@ -37,6 +42,23 @@ export class MediaController {
     const { url } = FileLookupQuerySchema.parse(request.query)
     const file = await this.service.content(url)
     return reply.type(file.mime).header('X-Content-Type-Options', 'nosniff').send(file.body)
+  }
+
+  async file(request: FastifyRequest<{ Params: { '*': string } }>, reply: FastifyReply) {
+    const file = await this.service.file(request.params['*'])
+    const etag = `"${file.size.toString(16)}-${file.modified_at.getTime().toString(16)}"`
+    reply
+      .header('Cache-Control', IMMUTABLE)
+      .header('ETag', etag)
+      .header('X-Content-Type-Options', 'nosniff')
+      .header('Content-Security-Policy', FILE_CSP)
+      .header('Cross-Origin-Resource-Policy', 'cross-origin')
+      .header('Content-Disposition', file.disposition)
+    if (header(request.headers['if-none-match']) === etag) {
+      file.body.destroy()
+      return reply.code(304).send()
+    }
+    return reply.type(file.mime).header('Content-Length', file.size).send(file.body)
   }
 
   async lookup(request: FastifyRequest, reply: FastifyReply) {

@@ -39,7 +39,7 @@ export type S3Settings = z.infer<typeof s3SettingsSchema>
 
 export const updateMediaSettingsSchema = z.strictObject({
   compression: imageCompressionSchema,
-  // null restores server storage; its existing files stay available.
+  // null restores server disk storage; files already stored elsewhere stay available.
   storage: s3SettingsSchema
     .extend({
       access_key: z.string().trim().min(1).max(256).optional(),
@@ -51,7 +51,8 @@ export type UpdateMediaSettings = z.infer<typeof updateMediaSettingsSchema>
 
 export const mediaSettingsSchema = z.strictObject({
   compression: imageCompressionSchema,
-  storage: s3SettingsSchema.extend({ has_credentials: z.boolean() }),
+  // null: files are stored on the server disk, which has no settings to show.
+  storage: s3SettingsSchema.extend({ has_credentials: z.boolean() }).nullable(),
   use_custom_storage: z.boolean(),
 })
 export type MediaSettings = z.infer<typeof mediaSettingsSchema>

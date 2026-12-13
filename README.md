@@ -4,8 +4,8 @@ An open source blogging platform. People publish articles, read the feed, discus
 
 See [CHANGELOG.md](CHANGELOG.md) for version history and maintenance rules.
 
-See [Images and Cloudflare R2](docs/media-storage.md) to configure image compression
-and S3-compatible storage from administration.
+See [Images and file storage](docs/media-storage.md) to configure image compression,
+server disk storage, and Cloudflare R2 or other S3-compatible storage from administration.
 
 ![Home: the Design topic, the article feed, and popular comments](cover.png)
 
@@ -20,7 +20,7 @@ The browser talks only to the gateway. Requests then go to the identity, content
 | Services | Node.js 22, TypeScript, Fastify, Drizzle ORM, Zod                                                    |
 | Data     | PostgreSQL 16, one database per service                                                              |
 | Events   | NATS JetStream                                                                                       |
-| Files    | MinIO                                                                                                |
+| Files    | Server disk (Docker volume) or Cloudflare R2 / S3-compatible storage, chosen in administration       |
 | Sign-in  | Firebase Authentication; an emulator in local and dev                                                |
 | Runtime  | pnpm, Docker Compose                                                                                 |
 
@@ -35,7 +35,7 @@ cp infra/env/local.env.example infra/env/local.env
 pnpm local
 ```
 
-`pnpm local` starts the services, databases, NATS, MinIO, the client, the Firebase Auth emulator, and Mailpit, then loads the small set of test data. Before starting, replace `AUTH_EMAIL_SECRET` with a stable random value of at least 32 characters (`openssl rand -hex 32`). Other existing `CHANGE_ME` placeholders remain supported in `local`.
+`pnpm local` starts the services, databases, NATS, the client, the Firebase Auth emulator, and Mailpit, then loads the small set of test data. Uploaded files are kept in the `media-files` volume and served at [http://localhost:3000/media](http://localhost:3000/media). Before starting, replace `AUTH_EMAIL_SECRET` with a stable random value of at least 32 characters (`openssl rand -hex 32`). Other existing `CHANGE_ME` placeholders remain supported in `local`.
 
 The site opens at [http://localhost:8080](http://localhost:8080), and the gateway at [http://localhost:3000](http://localhost:3000). Start sign-in with an email address, or choose an SSO provider or test participant. Registration and password recovery send six-digit codes to [Mailpit](http://localhost:8025). When running identity on the host, use `SMTP_HOST=127.0.0.1` and `SMTP_PORT=1025`; inside Compose, use `SMTP_HOST=mailpit`.
 

@@ -20,12 +20,8 @@ const ANCHOR = '2026-10-08T00:00:00Z'
 const env: SeedEnv = {
   APP_ENV: 'local',
   DATABASE_URL: 'unused',
-  S3_ENDPOINT: 'http://127.0.0.1:9000',
-  S3_BUCKET: 'media',
-  S3_ACCESS_KEY: 'key',
-  S3_SECRET_KEY: 'secret',
-  S3_PUBLIC_URL: 'http://localhost:9000/media',
-  S3_REGION: 'us-east-1',
+  MEDIA_STORAGE_DIR: '/data/media',
+  S3_PUBLIC_URL: 'http://localhost:3000/media',
   SUPERADMIN_EMAIL: 'superadmin@blog.test',
 }
 

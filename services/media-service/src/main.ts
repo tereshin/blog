@@ -6,7 +6,7 @@ import { SocialCoverConsumer, SocialCoverPool, SocialCoverRepository, SocialCove
 import { buildApp } from './app.ts'
 import { loadEnv } from './config/env.ts'
 import { openDatabase } from './infra/db/client.ts'
-import { MediaStorage } from './modules/media/index.ts'
+import { LocalStorage } from './modules/media/index.ts'
 import { createMediaRuntime } from './media-runtime.ts'
 
 const SERVICE = 'media-service'
@@ -17,13 +17,8 @@ async function main(): Promise<void> {
   const telemetry = startTelemetry({ service: SERVICE, otlp_endpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT })
   const metrics = createServiceMetrics(SERVICE)
   const database = openDatabase(env.DATABASE_URL)
-  const store = new MediaStorage({
-    endpoint: env.S3_ENDPOINT,
-    region: env.S3_REGION,
-    bucket: env.S3_BUCKET,
-    access_key: env.S3_ACCESS_KEY,
-    secret_key: env.S3_SECRET_KEY,
-  })
+  const store = new LocalStorage(env.MEDIA_STORAGE_DIR)
+  await store.init()
   const broker = await connectBroker({ url: env.NATS_URL, name: SERVICE })
   setConsumerMetrics(metrics)
   const queues = startQueueMetrics(metrics, sampleQueueDepth, (error) => logger.debug({ err: error }, 'опрос очередей брокера не удался'))

@@ -246,7 +246,7 @@ body {
     );
     transform: translate(-50%, -50%);
     filter: blur(5px);
-    opacity: 0.5;
+    opacity: 0.3;
   }
 
   .mobile-navigation .button--icon-only,

@@ -112,10 +112,6 @@ services:
     restart: unless-stopped
     mem_limit: 512m
 
-  minio:
-    restart: unless-stopped
-    mem_limit: 1024m
-
   web:
     image: ${REGISTRY:?}/web:${IMAGE_TAG:?}
     restart: unless-stopped

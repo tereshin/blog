@@ -8,26 +8,16 @@ import {
   SettingsCipher,
 } from './modules/media-settings/index.ts'
 
+/** Хранилище по умолчанию — `store` (диск сервера); S3 (R2) подключается из настроек администратора. */
 export function createMediaRuntime(
   env: Env,
   database: DbHandle,
-  store: ObjectStore,
+  store: ObjectStore & { check?: () => Promise<void> },
 ): MediaSettingsService {
   return new MediaSettingsService(
     new MediaSettingsRepository(database.db),
-    {
-      store,
-      config: {
-        endpoint: env.S3_ENDPOINT,
-        region: env.S3_REGION,
-        bucket: env.S3_BUCKET,
-        public_url: env.S3_PUBLIC_URL,
-        access_key: env.S3_ACCESS_KEY,
-        secret_key: env.S3_SECRET_KEY,
-        force_path_style: true,
-      },
-    },
-    new SettingsCipher(env.MEDIA_SETTINGS_ENCRYPTION_KEY ?? env.S3_SECRET_KEY),
+    { store, public_url: env.S3_PUBLIC_URL },
+    new SettingsCipher(env.MEDIA_SETTINGS_ENCRYPTION_KEY),
     (config) => new MediaStorage(config),
     new MediaRepository(database.db),
   )

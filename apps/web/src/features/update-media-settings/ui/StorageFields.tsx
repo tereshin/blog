@@ -2,6 +2,18 @@ import type { MediaSettings } from '@blog/contracts'
 import { useT } from '@/shared/i18n'
 import { Button, FormTextField, ToggleField } from '@/shared/ui'
 
+type S3Storage = NonNullable<MediaSettings['storage']>
+
+/** Пустой черновик S3: на диске сервера настроек нет, поля заполняются при включении своего хранилища. */
+const EMPTY_STORAGE: S3Storage = {
+  endpoint: '',
+  region: 'auto',
+  bucket: '',
+  public_url: '',
+  force_path_style: true,
+  has_credentials: false,
+}
+
 type StorageFieldsProps = {
   value: MediaSettings
   onChange: (value: MediaSettings) => void
@@ -20,8 +32,8 @@ export function StorageFields({
   onSecretKey,
 }: StorageFieldsProps) {
   const { t } = useT()
-  const storage = value.storage
-  const patch = (fields: Partial<MediaSettings['storage']>) =>
+  const storage = value.storage ?? EMPTY_STORAGE
+  const patch = (fields: Partial<S3Storage>) =>
     onChange({ ...value, storage: { ...storage, ...fields } })
   const is_credentials_required = !value.use_custom_storage || !storage.has_credentials
   return (

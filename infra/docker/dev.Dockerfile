@@ -16,7 +16,8 @@ RUN find . -type f ! -name package.json ! -name pnpm-lock.yaml ! -name pnpm-work
  && find . -type d -empty -delete
 
 FROM base AS dev
-RUN mkdir /repo && chown node:node /repo
+# /data/media — том хранилища файлов media-service: новый том Docker наследует владельца каталога из образа.
+RUN mkdir -p /repo /data/media && chown node:node /repo /data/media
 USER node
 WORKDIR /repo
 COPY --from=manifests --chown=node:node /repo ./

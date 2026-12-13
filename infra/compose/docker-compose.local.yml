@@ -141,12 +141,6 @@ services:
     ports:
       - "4222:4222"
 
-  minio:
-    restart: "no"
-    ports:
-      - "9000:9000"
-      - "9001:9001"
-
   # Dev-сервер Vite вместо nginx со сборкой: CSP из web.nginx.conf здесь не действует, её проверяют dev и prod.
   web:
     extends: { file: dev-source.yml, service: source }

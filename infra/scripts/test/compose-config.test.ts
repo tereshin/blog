@@ -27,7 +27,7 @@ describe('опубликованные порты prod', () => {
     expect(published.sort()).toEqual(['3000', '8080'])
   }, 60_000)
 
-  it('постоянных контейнеров prod шестнадцать', () => {
+  it('постоянных контейнеров prod пятнадцать', () => {
     const services = execFileSync(
       'docker',
       [
@@ -45,7 +45,7 @@ describe('опубликованные порты prod', () => {
     )
       .split(/\s+/)
       .filter(Boolean)
-    const oneshot = services.filter((name) => name.endsWith('-migrate') || name === 'minio-init')
-    expect(services.length - oneshot.length).toBe(16)
+    const oneshot = services.filter((name) => name.endsWith('-migrate'))
+    expect(services.length - oneshot.length).toBe(15)
   }, 60_000)
 })

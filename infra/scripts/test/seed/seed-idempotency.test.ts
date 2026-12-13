@@ -79,11 +79,7 @@ describe('повторный seed не меняет строки', () => {
       const media_env = {
         ...shared,
         DATABASE_URL: databaseUrl(postgres.url, 'media_seed'),
-        S3_ENDPOINT: 'http://localhost:9000',
-        S3_BUCKET: 'media',
-        S3_ACCESS_KEY: 'key',
-        S3_SECRET_KEY: 'secret',
-        S3_REGION: 'us-east-1',
+        MEDIA_STORAGE_DIR: '/data/media',
       }
       const once = async () => {
         await runSeed({ handle: identity, profile: 'small', anchor_flag: ANCHOR, logger, write: (context) => seedIdentity({ ...context, profile: 'small', env: identity_env, logger }) })

@@ -2,7 +2,7 @@ import { assertSeedAllowed, parseSeedArgs, runSeed } from '@blog/db-kit'
 import { createLogger } from '@blog/logger'
 import { loadSeedAppEnv, loadSeedEnv } from './config/env.ts'
 import { openDatabase } from './infra/db/client.ts'
-import { createS3SeedStore } from './seed/object-store.ts'
+import { createLocalSeedStore } from './seed/local-store.ts'
 import { seedMedia } from './seed/seed.ts'
 
 // Одноразовая задача: `node dist/seed.js --profile small|large [--anchor=<ISO>]`.
@@ -14,13 +14,7 @@ async function main(): Promise<void> {
   const env = loadSeedEnv()
   const logger = createLogger({ service: SERVICE })
   const handle = openDatabase(env.DATABASE_URL, { statement_timeout_ms: 0 })
-  const store = createS3SeedStore({
-    endpoint: env.S3_ENDPOINT,
-    region: env.S3_REGION,
-    bucket: env.S3_BUCKET,
-    access_key: env.S3_ACCESS_KEY,
-    secret_key: env.S3_SECRET_KEY,
-  })
+  const store = createLocalSeedStore(env.MEDIA_STORAGE_DIR)
   try {
     await runSeed({
       handle,

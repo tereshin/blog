@@ -16,6 +16,7 @@ import type {
 } from '../media/index.ts'
 import type {
   ConfiguredStore,
+  DefaultStorage,
   MediaSettingsRepositoryPort,
   StorageConfig,
   StorageFactory,
@@ -32,7 +33,7 @@ export class MediaSettingsService implements MediaRuntime {
 
   constructor(
     private readonly repository: MediaSettingsRepositoryPort,
-    private readonly defaults: { config: StorageConfig; store: ObjectStore },
+    private readonly defaults: DefaultStorage,
     private readonly cipher: SettingsCipher,
     private readonly factory: StorageFactory,
     private readonly files?: MediaRepositoryPort,
@@ -52,31 +53,29 @@ export class MediaSettingsService implements MediaRuntime {
   async get(viewer: ServiceContext): Promise<MediaSettings> {
     this.assertAdmin(viewer)
     const settings = await this.repository.get()
-    const config = settings?.storage_id
-      ? await this.config(settings.storage_id)
-      : this.defaults.config
+    const config = settings?.storage_id ? await this.config(settings.storage_id) : null
     return mediaSettingsSchema.parse({
       compression: settings?.compression ?? imageCompressionSchema.parse({}),
-      storage: { ...s3SettingsSchema.strip().parse(config), has_credentials: true },
-      use_custom_storage: Boolean(settings?.storage_id),
+      // null — файлы на диске сервера: у него нет настроек, которые можно показать или изменить.
+      storage: config ? { ...s3SettingsSchema.strip().parse(config), has_credentials: true } : null,
+      use_custom_storage: Boolean(config),
     })
   }
 
-  private async resolveConfig(input: UpdateMediaSettings): Promise<StorageConfig> {
-    if (!input.storage) return this.defaults.config
+  private async resolveConfig(storage: NonNullable<UpdateMediaSettings['storage']>): Promise<StorageConfig> {
     const settings = await this.repository.get()
     const previous = settings?.storage_id ? await this.config(settings.storage_id) : null
-    const access_key = input.storage.access_key ?? previous?.access_key
-    const secret_key = input.storage.secret_key ?? previous?.secret_key
+    const access_key = storage.access_key ?? previous?.access_key
+    const secret_key = storage.secret_key ?? previous?.secret_key
     if (!access_key || !secret_key)
       throw new ValidationError({ details: { field: 'storage.credentials' } })
-    return { ...s3SettingsSchema.strip().parse(input.storage), access_key, secret_key }
+    return { ...s3SettingsSchema.strip().parse(storage), access_key, secret_key }
   }
 
   async update(viewer: ServiceContext, body: unknown): Promise<MediaSettings> {
     this.assertAdmin(viewer)
     const input = updateMediaSettingsSchema.parse(body)
-    const config = input.storage ? await this.resolveConfig(input) : null
+    const config = input.storage ? await this.resolveConfig(input.storage) : null
     const previous = await this.repository.get()
     const previous_config = previous?.storage_id ? await this.config(previous.storage_id) : null
     const is_unchanged =
@@ -98,9 +97,9 @@ export class MediaSettingsService implements MediaRuntime {
   async test(viewer: ServiceContext, body: unknown): Promise<{ ok: true }> {
     this.assertAdmin(viewer)
     const input = updateMediaSettingsSchema.parse(body)
-    const store = this.factory(await this.resolveConfig(input))
+    const store = input.storage ? this.factory(await this.resolveConfig(input.storage)) : null
     try {
-      await store.check()
+      await (store ? store.check() : this.defaults.store.check?.())
       return { ok: true }
     } catch {
       // SDK errors can contain signed request details. Return only a stable, safe code.
@@ -110,12 +109,12 @@ export class MediaSettingsService implements MediaRuntime {
         message: 'Не удалось проверить запись, чтение и удаление в хранилище',
       })
     } finally {
-      store.close()
+      store?.close()
     }
   }
 
   async forStorage(id: string | null): Promise<{ store: ObjectStore; public_url: string }> {
-    if (!id) return { store: this.defaults.store, public_url: this.defaults.config.public_url }
+    if (!id) return { store: this.defaults.store, public_url: this.defaults.public_url }
     const cached = this.stores.get(id)
     if (cached) return cached
     const config = await this.config(id)
@@ -150,7 +149,7 @@ export class MediaSettingsService implements MediaRuntime {
   }
 
   async publicOrigins(): Promise<string[]> {
-    const urls = [this.defaults.config.public_url, ...(await this.repository.publicUrls())]
+    const urls = [this.defaults.public_url, ...(await this.repository.publicUrls())]
     return [...new Set(urls.map((url) => new URL(url).origin))]
   }
 

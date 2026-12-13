@@ -14,3 +14,5 @@ export type MediaSettingsRepositoryPort = {
 }
 export type ConfiguredStore = ObjectStore & { check: () => Promise<void>; close: () => void }
 export type StorageFactory = (config: StorageConfig) => ConfiguredStore
+/** Хранилище по умолчанию — диск сервера; `check` проверяет запись, чтение и удаление. */
+export type DefaultStorage = { store: ObjectStore & { check?: () => Promise<void> }; public_url: string }
